@@ -11,11 +11,11 @@ test('工作、睡覺在每個介面都畫得出來', async ($, on) => {
   on('clock.now', () => ({ value: 1_000_000 }))
   for (const surface of ['terminal', 'desktop', 'mobile'] as const) {
     const idle = await $.ui.mount(band(false, surface) as any)
-    expect(await idle.find({ type: 'Text', text: /睡著/ })).toBeDefined()
+    expect(await idle.find({ type: 'Text', text: /睡覺中/ })).toBeDefined()
     expect(await idle.find({ type: surface === 'terminal' ? 'Image' : 'Svg' })).toBeDefined()
     await idle.unmount()
     const busy = await $.ui.mount(band(true, surface) as any)
-    expect(await busy.find({ type: 'Text', text: /燒腦/ })).toBeDefined()
+    expect(await busy.find({ type: 'Text', text: /工作中/ })).toBeDefined()
     await busy.unmount()
   }
 })

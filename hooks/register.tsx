@@ -9,7 +9,7 @@ const tick = atom({ plugin: 'star-bunny', key: 'tick' } as const, 0)
 const burst = atom({ plugin: 'star-bunny', key: 'burst' } as const, null as Burst)
 const isHidden = atom({ plugin: 'star-bunny', key: 'isHidden' } as const, false)
 
-const LABEL = { work: '小兔在燒腦中…', sleep: '小兔抱著星球睡著了', happy: '做完了！小兔好開心', shy: '被摸摸，害羞了～' }
+const LABEL = { work: '工作中', sleep: '睡覺中', happy: '完成', shy: '害羞' }
 
 // 終端機沒有 SVG：照每格的時間挑出現在該顯示的 PNG
 const frameAt = (anim: Anim, now: number) => {
