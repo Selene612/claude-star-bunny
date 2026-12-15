@@ -1,12 +1,13 @@
 import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
-import type { Burst } from '../types'
+import type { Burst, Step } from '../types'
 import { ANIMS } from './assets'
 import type { Anim } from './assets'
 
 const tick = atom({ plugin: 'star-bunny', key: 'tick' } as const, 0)
 const burst = atom({ plugin: 'star-bunny', key: 'burst' } as const, null as Burst)
+const steps = atom({ plugin: 'star-bunny', key: 'steps' } as const, [] as Step[])
 const isHidden = atom({ plugin: 'star-bunny', key: 'isHidden' } as const, false)
 
 const LABEL = { work: 'Working', sleep: 'Sleeping', happy: 'Done', shy: 'Shy' }
@@ -22,7 +23,48 @@ const frameAt = (anim: Anim, now: number) => {
   return anim.frames[0]?.[0] ?? ''
 }
 
+// 把一次工具呼叫寫成一行：指令、檔名或搜尋字
+function describe(e: { tool: string } & Record<string, unknown>) {
+  const str = (k: string) => (typeof e[k] === 'string' ? (e[k] as string) : '')
+  const base = (p: string) => p.split('/').pop() ?? p
+  const oneLine = (t: string) => t.replace(/\s+/g, ' ').trim()
+  switch (e.tool) {
+    case 'Bash':
+      return `$ ${oneLine(str('command'))}`
+    case 'Read':
+    case 'Edit':
+    case 'Write':
+    case 'NotebookEdit':
+      return `${e.tool} ${base(str('file_path') || str('notebook_path'))}`
+    case 'Grep':
+    case 'Glob':
+      return `${e.tool} ${oneLine(str('pattern'))}`
+    case 'WebSearch':
+      return `Search ${oneLine(str('query'))}`
+    case 'Agent':
+      return `Agent ${oneLine(str('description'))}`
+    default:
+      return e.tool.startsWith('mcp__') ? e.tool.split('__').slice(1).join(' ') : e.tool
+  }
+}
+
 export const register: Register = on => {
+  let nextId = 0
+
+  on('prompt.submit', async ($, e, next) => {
+    await update($, steps, () => [])
+    return next(e)
+  })
+
+  on('tool.call', async ($, e, next) => {
+    const id = ++nextId
+    const text = describe(e as { tool: string } & Record<string, unknown>)
+    await update($, steps, list => [{ id, text, isRunning: true, isError: false }, ...list].slice(0, 3))
+    const result = await next(e)
+    const isError = !!(result as { isError?: boolean }).isError
+    await update($, steps, list => list.map(s => (s.id === id ? { ...s, isRunning: false, isError } : s)))
+    return result
+  })
 
   on('session.start', ($, e, next) => {
     $.command.register({ name: 'bunny', description: '叫星星口袋小兔子回來' })
@@ -62,11 +104,21 @@ export const register: Register = on => {
       pet = <Svg source={anim.svg} alt={LABEL[mood]} width={120} height={84} isInteractive />
     }
 
+    const recent = mood === 'sleep' ? [] : await read($, steps)
+
     return (
-      <Box flexDirection="row" alignItems="flex-end">
+      <Box flexDirection="row" alignItems="flex-end" gap={1}>
         {pet}
-        <Box flexDirection="column">
-          <Text dimColor>{LABEL[mood]}</Text>
+        <Box flexDirection="column" flexGrow={1} flexShrink={1}>
+          <Text bold>{LABEL[mood]}</Text>
+          {recent.map(s => (
+            <Text dimColor={!s.isRunning} color={s.isError ? 'error' : undefined} wrap="truncate-end">
+              {s.isRunning ? '▸ ' : s.isError ? '✗ ' : '✓ '}
+              {s.text}
+            </Text>
+          ))}
+        </Box>
+        <Box flexDirection="column" alignItems="flex-end">
           <Button
             key="pat"
             label="摸摸"
