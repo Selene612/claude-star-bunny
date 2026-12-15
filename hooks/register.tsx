@@ -10,6 +10,8 @@ const burst = atom({ plugin: 'star-bunny', key: 'burst' } as const, null as Burs
 const steps = atom({ plugin: 'star-bunny', key: 'steps' } as const, [] as Step[])
 const isHidden = atom({ plugin: 'star-bunny', key: 'isHidden' } as const, false)
 
+const PURPLE = '#9780cf'
+
 const LABEL = { work: 'Working', sleep: 'Sleeping', happy: 'Done', shy: 'Shy' }
 
 // 終端機沒有 SVG：照每格的時間挑出現在該顯示的 PNG
@@ -110,9 +112,9 @@ export const register: Register = on => {
       <Box flexDirection="row" alignItems="flex-end" gap={1}>
         {pet}
         <Box flexDirection="column" flexGrow={1} flexShrink={1}>
-          <Text bold>{LABEL[mood]}</Text>
+          <Text bold color={PURPLE}>{LABEL[mood]}</Text>
           {recent.map(s => (
-            <Text dimColor={!s.isRunning} color={s.isError ? 'error' : undefined} wrap="truncate-end">
+            <Text dimColor={!s.isRunning} color={s.isError ? 'error' : PURPLE} wrap="truncate-end">
               {s.isRunning ? '▸ ' : s.isError ? '✗ ' : '✓ '}
               {s.text}
             </Text>
