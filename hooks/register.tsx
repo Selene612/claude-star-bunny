@@ -11,6 +11,7 @@ const steps = atom({ plugin: 'star-bunny', key: 'steps' } as const, [] as Step[]
 const last = atom({ plugin: 'star-bunny', key: 'last' } as const, null as Turn)
 const isBusy = atom({ plugin: 'star-bunny', key: 'isBusy' } as const, false)
 const isDozing = atom({ plugin: 'star-bunny', key: 'isDozing' } as const, false)
+const showClawd = atom({ plugin: 'star-bunny', key: 'showClawd' } as const, false)
 const isHidden = atom({ plugin: 'star-bunny', key: 'isHidden' } as const, false)
 
 const PURPLE = '#9780cf'
@@ -109,6 +110,7 @@ export const register: Register = on => {
 
   on('session.start', ($, e, next) => {
     $.command.register({ name: 'bunny', description: '叫星星口袋小兔子回來' })
+    $.command.register({ name: 'clawd', description: '顯示或藏起 Clawd Pet 的橘色小傢伙' })
     void wake($)
     $.clock.every(200, () => {
       void update($, tick, t => (t + 1) % 100000)
@@ -138,6 +140,18 @@ export const register: Register = on => {
   on('command.run', { command: 'bunny' }, async ($, e, next) => {
     await update($, isHidden, () => false)
     return { text: '小兔子回來了！' }
+  })
+
+  on('command.run', { command: 'clawd' }, async ($, e, next) => {
+    const shown = await update($, showClawd, v => !v)
+    return { text: shown ? '橘色小傢伙回來了' : '橘色小傢伙藏起來了' }
+  })
+
+  // 輸入框上方只留小兔子：把 Clawd Pet 那一列拿掉（/clawd 切換）
+  on('ui.render', { component: 'AbovePromptList' }, async ($, e, next) => {
+    if (await read($, showClawd)) return next(e)
+    const rows = e.props.rows.filter(r => !/clawd/i.test(r.plugin) && !r.plugin.startsWith('49c91fcb-'))
+    return next({ ...e, props: { ...e.props, rows } })
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {

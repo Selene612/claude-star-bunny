@@ -72,3 +72,18 @@ test('副標顯示最新一步', async ($, on) => {
   expect((await ui.find({ type: 'Text', text: /Edit app\.ts/ }))?.text).toBe('✓ Edit app.ts')
   await ui.unmount()
 })
+
+test('預設藏起 Clawd Pet 那一列', async ($, on) => {
+  engine(on)
+  on('command.run', () => ({ text: '' }))
+  const rows = [
+    { plugin: 'clawd-pet', tree: { type: 'Text', props: {}, children: ['Done!'] } },
+    { plugin: 'other', tree: { type: 'Text', props: {}, children: ['keep'] } },
+  ]
+  const list = (await $.ui.render({
+    plugin: 'star-bunny', component: 'AbovePromptList', surface: 'desktop',
+    props: { rows, hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 20, bodyColumns: 60, scroll: { bodyRows: 10, offset: 0 }, view: {} },
+  } as any)) as any
+  expect(JSON.stringify(list)).not.toContain('Done!')
+  expect(JSON.stringify(list)).toContain('keep')
+})
