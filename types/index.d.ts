@@ -5,6 +5,6 @@ export type Step = { id: number; text: string; isRunning: boolean; isError: bool
 
 declare module 'claude-code' {
   interface PluginState {
-    'star-bunny': { tick: number; burst: Burst; isHidden: boolean; steps: Step[]; last: Turn }
+    'star-bunny': { tick: number; burst: Burst; isHidden: boolean; steps: Step[]; last: Turn; isBusy: boolean; isDozing: boolean }
   }
 }

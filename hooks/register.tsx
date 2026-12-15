@@ -1,5 +1,5 @@
 import { atom, read, update } from 'claude-code'
-import type { Register } from 'claude-code'
+import type { EngineInterface, Register } from 'claude-code'
 
 import type { Burst, Step, Turn } from '../types'
 import { ANIMS } from './assets'
@@ -9,11 +9,20 @@ const tick = atom({ plugin: 'star-bunny', key: 'tick' } as const, 0)
 const burst = atom({ plugin: 'star-bunny', key: 'burst' } as const, null as Burst)
 const steps = atom({ plugin: 'star-bunny', key: 'steps' } as const, [] as Step[])
 const last = atom({ plugin: 'star-bunny', key: 'last' } as const, null as Turn)
+const isBusy = atom({ plugin: 'star-bunny', key: 'isBusy' } as const, false)
+const isDozing = atom({ plugin: 'star-bunny', key: 'isDozing' } as const, false)
 const isHidden = atom({ plugin: 'star-bunny', key: 'isHidden' } as const, false)
 
 const PURPLE = '#9780cf'
 
-const LABEL = { work: 'Working…', sleep: 'Sleeping', happy: 'Done!', shy: 'Shy' }
+const LABEL = {
+  idle: 'Waiting',
+  think: 'Thinking…',
+  work: 'Working…',
+  sleep: 'Sleeping',
+  happy: 'Done!',
+  shy: 'Shy',
+}
 
 // 終端機沒有 SVG：照每格的時間挑出現在該顯示的 PNG
 const frameAt = (anim: Anim, now: number) => {
@@ -51,6 +60,28 @@ function describe(e: { tool: string } & Record<string, unknown>) {
   }
 }
 
+// 「完成／害羞」只維持一下子：時間到就自己清掉，畫面馬上換回去
+async function flash($: EngineInterface, mood: 'happy' | 'shy', ms: number) {
+  const until = (await $.clock.now()) + ms
+  await update($, burst, () => ({ mood, until }))
+  $.clock.after(ms, () => {
+    void update($, burst, b => (b && b.until <= until ? null : b))
+  })
+}
+
+// 待機多久才睡著
+const DOZE_MS = 3 * 60 * 1000
+let wakeGen = 0
+
+// 醒來，並在 DOZE_MS 沒動靜後睡著
+async function wake($: EngineInterface) {
+  const gen = ++wakeGen
+  await update($, isDozing, () => false)
+  $.clock.after(DOZE_MS, () => {
+    if (gen === wakeGen) void update($, isDozing, () => true)
+  })
+}
+
 export const register: Register = on => {
   let nextId = 0
   let startedAt = 0
@@ -59,6 +90,8 @@ export const register: Register = on => {
   on('prompt.submit', async ($, e, next) => {
     startedAt = await $.clock.now()
     tools = 0
+    await update($, isBusy, () => true)
+    await wake($)
     await update($, steps, () => [])
     return next(e)
   })
@@ -76,17 +109,29 @@ export const register: Register = on => {
 
   on('session.start', ($, e, next) => {
     $.command.register({ name: 'bunny', description: '叫星星口袋小兔子回來' })
+    void wake($)
     $.clock.every(200, () => {
       void update($, tick, t => (t + 1) % 100000)
     })
     return next(e)
   })
 
+  on('turn.start', async ($, e, next) => {
+    if (!e.agentId) {
+      await update($, isBusy, () => true)
+      await wake($)
+    }
+    return next(e)
+  })
+
   on('turn.complete', async ($, e, next) => {
+    if (e.agentId) return next(e) // 子代理做完不算
+    await update($, isBusy, () => false)
+    await wake($)
     const now = await $.clock.now()
     const turn = { seconds: startedAt ? Math.round((now - startedAt) / 1000) : 0, tools }
     await update($, last, () => turn)
-    await update($, burst, () => ({ mood: 'happy' as const, until: now + 8000 }))
+    await flash($, 'happy', 8000)
     return next(e)
   })
 
@@ -99,8 +144,14 @@ export const register: Register = on => {
     if (e.props.hasSurvey || (await read($, isHidden))) return next(e)
 
     const now = await $.clock.now()
+    const busy = await read($, isBusy)
+    const list = await read($, steps)
     const b = await read($, burst)
-    const mood = e.props.isWorking ? 'work' : b && b.until > now ? b.mood : 'sleep'
+    // 工作中：有工具在跑；思考中：忙但沒在跑工具；平常：待機，久了才睡
+    const mood = busy
+      ? list.some(s => s.isRunning) ? 'work' : 'think'
+      : b && b.until > now ? b.mood
+      : (await read($, isDozing)) ? 'sleep' : 'idle'
     const anim = ANIMS[mood]
     const { Box, Text, Button } = $.ui.resolve(e)
 
@@ -116,8 +167,8 @@ export const register: Register = on => {
 
     // 副標：工作時是最新一步，完成時是花了幾秒、用了幾個工具
     let sub: { text: string; isError: boolean } | null = null
-    if (mood === 'work') {
-      const s = (await read($, steps))[0]
+    if (mood === 'work' || mood === 'think') {
+      const s = list.find(s => s.isRunning) ?? list[0]
       if (s) sub = { text: `${s.isRunning ? '▸' : s.isError ? '✗' : '✓'} ${s.text}`, isError: s.isError }
     } else if (mood === 'happy') {
       const t = await read($, last)
@@ -139,8 +190,8 @@ export const register: Register = on => {
           key="pat"
           label="摸摸"
           onPress={async () => {
-            const t = await $.clock.now()
-            await update($, burst, () => ({ mood: 'shy' as const, until: t + 5000 }))
+            await wake($)
+            await flash($, 'shy', 5000)
           }}
         />
       </Box>
