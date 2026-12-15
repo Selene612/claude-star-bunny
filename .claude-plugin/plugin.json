@@ -1,0 +1,7 @@
+{
+  "name": "star-bunny",
+  "version": "0.1.0",
+  "description": "星星口袋小兔子：住在輸入框上方的像素小寵物，Claude 工作時用電腦、閒著時抱著星球睡覺、做完事會開心",
+  "license": "MIT",
+  "types": "./types/index.d.ts"
+}
