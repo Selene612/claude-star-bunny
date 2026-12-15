@@ -20,13 +20,11 @@ test('工作、睡覺在每個介面都畫得出來', async ($, on) => {
   }
 })
 
-test('摸摸會害羞，收起來會消失', async ($, on) => {
+test('摸摸會害羞', async ($, on) => {
   on('clock.now', () => ({ value: 1_000_000 }))
   const ui = await $.ui.mount(band(false, 'desktop') as any)
   await ui.press({ key: 'pat' })
   expect(await ui.find({ type: 'Text', text: /Shy/ })).toBeDefined()
-  await ui.press({ key: 'hide' })
-  expect(await ui.find({ type: 'Text', text: /Shy/ })).toBeUndefined()
   await ui.unmount()
 })
 
@@ -36,8 +34,7 @@ test('工作時顯示正在跑的指令', async ($, on) => {
   await $.tool.call({ tool: 'Bash', command: 'npm   test\n--watch' })
   await $.tool.call({ tool: 'Edit', file_path: '/a/b/app.ts', old_string: 'x', new_string: 'y' })
   const ui = await $.ui.mount(band(true, 'desktop') as any)
-  expect((await ui.find({ type: 'Text', text: /npm test --watch/ }))?.text).toBe('✓ $ npm test --watch')
-  expect(await ui.find({ type: 'Text', text: /Edit app\.ts/ })).toBeDefined()
+  expect((await ui.find({ type: 'Text', text: /Edit app\.ts/ }))?.text).toBe('✓ Edit app.ts')
   expect(await ui.find({ key: 'pat' })).toBeDefined()
   await ui.unmount()
 })

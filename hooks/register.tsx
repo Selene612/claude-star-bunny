@@ -1,18 +1,19 @@
 import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
-import type { Burst, Step } from '../types'
+import type { Burst, Step, Turn } from '../types'
 import { ANIMS } from './assets'
 import type { Anim } from './assets'
 
 const tick = atom({ plugin: 'star-bunny', key: 'tick' } as const, 0)
 const burst = atom({ plugin: 'star-bunny', key: 'burst' } as const, null as Burst)
 const steps = atom({ plugin: 'star-bunny', key: 'steps' } as const, [] as Step[])
+const last = atom({ plugin: 'star-bunny', key: 'last' } as const, null as Turn)
 const isHidden = atom({ plugin: 'star-bunny', key: 'isHidden' } as const, false)
 
 const PURPLE = '#9780cf'
 
-const LABEL = { work: 'Working', sleep: 'Sleeping', happy: 'Done', shy: 'Shy' }
+const LABEL = { work: 'Working…', sleep: 'Sleeping', happy: 'Done!', shy: 'Shy' }
 
 // 終端機沒有 SVG：照每格的時間挑出現在該顯示的 PNG
 const frameAt = (anim: Anim, now: number) => {
@@ -52,14 +53,19 @@ function describe(e: { tool: string } & Record<string, unknown>) {
 
 export const register: Register = on => {
   let nextId = 0
+  let startedAt = 0
+  let tools = 0
 
   on('prompt.submit', async ($, e, next) => {
+    startedAt = await $.clock.now()
+    tools = 0
     await update($, steps, () => [])
     return next(e)
   })
 
   on('tool.call', async ($, e, next) => {
     const id = ++nextId
+    tools += 1
     const text = describe(e as { tool: string } & Record<string, unknown>)
     await update($, steps, list => [{ id, text, isRunning: true, isError: false }, ...list].slice(0, 3))
     const result = await next(e)
@@ -78,6 +84,8 @@ export const register: Register = on => {
 
   on('turn.complete', async ($, e, next) => {
     const now = await $.clock.now()
+    const turn = { seconds: startedAt ? Math.round((now - startedAt) / 1000) : 0, tools }
+    await update($, last, () => turn)
     await update($, burst, () => ({ mood: 'happy' as const, until: now + 8000 }))
     return next(e)
   })
@@ -106,31 +114,35 @@ export const register: Register = on => {
       pet = <Svg source={anim.svg} alt={LABEL[mood]} width={120} height={84} isInteractive />
     }
 
-    const recent = mood === 'sleep' ? [] : await read($, steps)
+    // 副標：工作時是最新一步，完成時是花了幾秒、用了幾個工具
+    let sub: { text: string; isError: boolean } | null = null
+    if (mood === 'work') {
+      const s = (await read($, steps))[0]
+      if (s) sub = { text: `${s.isRunning ? '▸' : s.isError ? '✗' : '✓'} ${s.text}`, isError: s.isError }
+    } else if (mood === 'happy') {
+      const t = await read($, last)
+      if (t) sub = { text: `${t.seconds}s · ${t.tools} tools`, isError: false }
+    }
 
     return (
-      <Box flexDirection="row" alignItems="flex-end" gap={1}>
+      <Box flexDirection="row" alignItems="center" gap={1}>
         {pet}
         <Box flexDirection="column" flexGrow={1} flexShrink={1}>
           <Text bold color={PURPLE}>{LABEL[mood]}</Text>
-          {recent.map(s => (
-            <Text dimColor={!s.isRunning} color={s.isError ? 'error' : PURPLE} wrap="truncate-end">
-              {s.isRunning ? '▸ ' : s.isError ? '✗ ' : '✓ '}
-              {s.text}
+          {sub && (
+            <Text dimColor color={sub.isError ? 'error' : undefined} wrap="truncate-end">
+              {sub.text}
             </Text>
-          ))}
+          )}
         </Box>
-        <Box flexDirection="column" alignItems="flex-end">
-          <Button
-            key="pat"
-            label="摸摸"
-            onPress={async () => {
-              const t = await $.clock.now()
-              await update($, burst, () => ({ mood: 'shy' as const, until: t + 5000 }))
-            }}
-          />
-          <Button key="hide" label="收起來" onPress={() => update($, isHidden, () => true)} />
-        </Box>
+        <Button
+          key="pat"
+          label="摸摸"
+          onPress={async () => {
+            const t = await $.clock.now()
+            await update($, burst, () => ({ mood: 'shy' as const, until: t + 5000 }))
+          }}
+        />
       </Box>
     )
   })
